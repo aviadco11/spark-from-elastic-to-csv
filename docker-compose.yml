@@ -1,0 +1,114 @@
+services:
+  spark-master:
+    image: apache/spark:3.5.3-python3
+    container_name: spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    environment:
+      - SPARK_MASTER_HOST=spark-master
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    volumes:
+      - ./spark_elastic_reader.py:/opt/spark-app/spark_elastic_reader.py
+      - ./output:/opt/spark-app/output
+
+  spark-worker:
+    image: apache/spark:3.5.3-python3
+    container_name: spark-worker
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    depends_on:
+      - spark-master
+
+  spark-submit:
+    image: apache/spark:3.5.3-python3
+    container_name: spark-submit
+    user: root
+    ports:
+      - "4040:4040"
+    environment:
+      - ELASTIC_ENDPOINT=${ELASTIC_ENDPOINT}
+      - ELASTIC_INDEX=${ELASTIC_INDEX}
+      - ELASTIC_USER=${ELASTIC_USER}
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+      - SPARK_MASTER=local[*]
+      - OUTPUT_PATH=/opt/spark-app/output
+    volumes:
+      - ./spark_elastic_reader.py:/opt/spark-app/spark_elastic_reader.py
+      - ./output:/opt/spark-app/output
+      - ivy-cache:/root/.ivy2
+    depends_on:
+      - spark-master
+      - spark-worker
+    entrypoint: >
+      /opt/spark/bin/spark-submit
+      --master local[*]
+      --packages org.elasticsearch:elasticsearch-spark-30_2.12:8.13.4
+      --conf spark.pyspark.python=python3
+      --conf spark.driver.extraJavaOptions=-Divy.home=/root/.ivy2
+      /opt/spark-app/spark_elastic_reader.py
+
+  spark-submit-jdbc:
+    image: apache/spark:3.5.3-python3
+    container_name: spark-submit-jdbc
+    user: root
+    ports:
+      - "4041:4040"
+    environment:
+      - ELASTIC_ENDPOINT=${ELASTIC_ENDPOINT}
+      - ELASTIC_INDEX=${ELASTIC_INDEX}
+      - ELASTIC_USER=${ELASTIC_USER}
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+      - SPARK_MASTER=local[1]
+      - OUTPUT_PATH=/opt/spark-app/output
+      - JDBC_LOWER_BOUND=${JDBC_LOWER_BOUND}
+      - JDBC_UPPER_BOUND=${JDBC_UPPER_BOUND}
+      - JDBC_JAR_PATH=/opt/spark-app/jars/x-pack-sql-jdbc-8.15.4.jar
+      - ALWAYS_HOURLY_SPLIT=${ALWAYS_HOURLY_SPLIT:-false}
+    volumes:
+      - ./spark_elastic_reader_jdbc.py:/opt/spark-app/spark_elastic_reader_jdbc.py
+      - ./jars:/opt/spark-app/jars
+      - ./output:/opt/spark-app/output
+    depends_on:
+      - spark-master
+      - spark-worker
+    entrypoint: >
+      /opt/spark/bin/spark-submit
+      --master local[1]
+      --jars /opt/spark-app/jars/x-pack-sql-jdbc-8.15.4.jar
+      --conf spark.pyspark.python=python3
+      /opt/spark-app/spark_elastic_reader_jdbc.py
+
+  spark-submit-jdbc-all:
+    image: apache/spark:3.5.3-python3
+    container_name: spark-submit-jdbc-all
+    user: root
+    ports:
+      - "4042:4040"
+    environment:
+      - ELASTIC_ENDPOINT=${ELASTIC_ENDPOINT}
+      - ELASTIC_INDEX=${ELASTIC_INDEX}
+      - ELASTIC_USER=${ELASTIC_USER}
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+      - SPARK_MASTER=local[1]
+      - OUTPUT_PATH=/opt/spark-app/output
+      - JDBC_LOWER_BOUND=${JDBC_LOWER_BOUND}
+      - JDBC_UPPER_BOUND=${JDBC_UPPER_BOUND}
+      - JDBC_JAR_PATH=/opt/spark-app/jars/x-pack-sql-jdbc-8.15.4.jar
+    volumes:
+      - ./spark_elasatic_reader_jdbc_all.py:/opt/spark-app/spark_elasatic_reader_jdbc_all.py
+      - ./jars:/opt/spark-app/jars
+      - ./output:/opt/spark-app/output
+    depends_on:
+      - spark-master
+      - spark-worker
+    entrypoint: >
+      /opt/spark/bin/spark-submit
+      --master local[1]
+      --jars /opt/spark-app/jars/x-pack-sql-jdbc-8.15.4.jar
+      --conf spark.pyspark.python=python3
+      /opt/spark-app/spark_elasatic_reader_jdbc_all.py
+
+volumes:
+  ivy-cache:
+
+
